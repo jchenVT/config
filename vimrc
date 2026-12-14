@@ -48,6 +48,8 @@ set lazyredraw "redraw screen less often
 set showmatch "highlight something lol
 set incsearch "search as characters are etnered
 set hlsearch "highlights matches
+set ignorecase
+set smartcase
 "so backspace is weird and this fixes taht? idk
 " jk is wavy
 inoremap jk <esc>
@@ -65,18 +67,46 @@ set undodir=~/.vim/backup
 "Colorscheme ==================================================="
 set termguicolors
 set t_Co=256
-function! ChangeBackground()
-    colorscheme gruvbox
-    let g:lightline ={
-        \'colorscheme': 'gruvbox'
-    \}
-    if system("cat ~/mode.conf") =~ "NIGHT"
-        set background=dark
-    else
-        set background=light
+let g:lightline = {'colorscheme': 'gruvbox'}
+colorscheme gruvbox
+
+" Follow the desktop's light/dark preference via the XDG desktop portal
+" (org.freedesktop.appearance color-scheme: 0 = no pref, 1 = dark, 2 = light).
+" Works on KDE, GNOME, and anything else running xdg-desktop-portal.
+" Without the portal (ssh, tty) vim falls back to asking the terminal.
+function! s:SetBackground(scheme) abort
+    let l:bg = a:scheme == 1 ? 'dark' : 'light'
+    if &background !=# l:bg
+        let &background = l:bg   " re-sources the colorscheme
+    endif
+    if exists('g:loaded_lightline')
+        call lightline#init()
+        call lightline#colorscheme()
+        call lightline#update()
     endif
 endfunction
-call ChangeBackground()
+
+function! s:OnPortalSignal(channel, line) abort
+    let l:m = matchlist(a:line, "'color-scheme', <uint32 \\(\\d\\)>")
+    if !empty(l:m)
+        call s:SetBackground(str2nr(l:m[1]))
+    endif
+endfunction
+
+if executable('gdbus')
+    let s:portal = ['--session', '--dest', 'org.freedesktop.portal.Desktop',
+                \ '--object-path', '/org/freedesktop/portal/desktop']
+    let s:resp = system(join(['gdbus', 'call'] + s:portal + ['--method',
+                \ 'org.freedesktop.portal.Settings.ReadOne',
+                \ 'org.freedesktop.appearance', 'color-scheme'], ' ') . ' 2>/dev/null')
+    let s:m = matchlist(s:resp, '<uint32 \(\d\)>')
+    if !v:shell_error && !empty(s:m)
+        call s:SetBackground(str2nr(s:m[1]))
+        " live updates when the desktop switches (killed when vim exits)
+        let s:portal_job = job_start(['gdbus', 'monitor'] + s:portal,
+                    \ {'out_cb': function('s:OnPortalSignal'), 'err_io': 'null'})
+    endif
+endif
 "let g:gruvbox_contrast_light = 'medium'
 "let g:lightline = {}
 "let g:lightline.colorscheme = 'gruvbox'

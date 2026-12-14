@@ -30,5 +30,16 @@ bind-key -T copy-mode-vi 'v' send -X begin-selection
 bind -T copy-mode-vi y send-keys -X copy-pipe-and-cancel 'xclip -in -selection clipboard'
 
 
-# source tmux colors
-source-file ~/config/tmuxlight.conf
+# true colour + focus events (ghostty)
+set -as terminal-features ',xterm-ghostty:RGB'
+set -g focus-events on
+
+# source tmux colors: follow the terminal's light/dark theme.
+# Ghostty reports theme changes (mode 2031) when KDE switches day/night.
+set -g theme detect
+set-hook -g client-light-theme 'source-file ~/repos/config/tmuxlight.conf'
+set-hook -g client-dark-theme  'source-file ~/repos/config/tmuxdark.conf'
+# initial pick at startup/reload, from the desktop portal (1 = dark)
+if-shell 'busctl --user call org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop org.freedesktop.portal.Settings ReadOne ss org.freedesktop.appearance color-scheme 2>/dev/null | grep -q " 1$"' \
+  'source-file ~/repos/config/tmuxdark.conf' \
+  'source-file ~/repos/config/tmuxlight.conf'
